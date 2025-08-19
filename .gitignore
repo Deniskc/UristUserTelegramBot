@@ -1,0 +1,6 @@
+# File with api-keys
+.env
+venv/
+# Sessions files
+*.session
+*.session-journal
