@@ -10,6 +10,7 @@ import re
 from datetime import datetime
 from html import escape
 import locale
+import logging
 
 
 locale.setlocale(locale.LC_TIME, 'Russian')
@@ -86,6 +87,28 @@ RATING_PATTERN = re.compile(
     re.IGNORECASE
 )
 
+@userbot.on_start()
+async def initialize_chats(client: Client):
+    """Предварительная загрузка информации о чатах"""
+    logger.info("Начинаю загрузку информации о чатах...")
+    
+    for chat_id in FORWARD_MAPPING:
+        try:
+            chat = await safe_get_chat_info(client, chat_id)
+            if chat:
+                logger.info(f"Загружен чат: {chat.title if hasattr(chat, 'title') else 'Unknown'}")
+            else:
+                logger.warning(f"Не удалось загрузить чат: {chat_id}")
+        except Exception as e:
+            logger.error(f"Ошибка при загрузке чата {chat_id}: {e}")
+    
+    # Также загружаем целевой чат
+    target_chat = await safe_get_chat_info(client, 1208126125)
+    if target_chat:
+        logger.info(f"Целевой чат загружен: {target_chat.title if hasattr(target_chat, 'title') else 'Private'}")
+    
+    logger.info("Инициализация чатов завершена")
+
 def highlight_matches(text, pattern):
     """Выделяет все совпадения с регулярным выражением жирным шрифтом"""
     if not text:
@@ -96,13 +119,36 @@ def highlight_matches(text, pattern):
     
     return pattern.sub(bold_match, text)
 
+async def safe_get_chat_info(client, chat_id):
+    """Безопасное получение информации о чате"""
+    try:
+        chat = await client.get_chat(chat_id)
+        return chat
+    except (PeerIdInvalid, ChannelInvalid, ChannelPrivate) as e:
+        logger.warning(f"Не удалось получить информацию о чате {chat_id}: {e}")
+        return None
+    except Exception as e:
+        logger.error(f"Неизвестная ошибка при получении чата {chat_id}: {e}")
+        return None
+
 @userbot.on_message(filters.chat(FORWARD_MAPPING) & filters.text)
 async def forward_messages(client: Client, message: Message):
+    try:
+        chat = await safe_get_chat_info(client, message.chat.id)
+        if not chat:
+            logger.warning(f"Чат {message.chat.id} недоступен, пропускаем сообщение")
+            return
+    except:
+        pass
+    
     chat_link = None
     if message.chat.username:
         chat_link = f"https://t.me/{message.chat.username}"
     else:
-        chat_link = await client.export_chat_invite_link(message.chat.id)
+        try:
+            chat_link = await client.export_chat_invite_link(message.chat.id)
+        except:
+            pass
 
     # target_chat = -1002589018697
     target_chat = 1208126125
@@ -120,7 +166,8 @@ async def forward_messages(client: Client, message: Message):
         if message.from_user.username:
             user_info += f" (@{escape(message.from_user.username)})"
         
-        await asyncio.sleep(uniform(1,2))
+        sleep_time = uniform(1,2)
+        await asyncio.sleep(sleep_time)
         
         await client.send_message(
             chat_id=target_chat,
@@ -133,7 +180,7 @@ async def forward_messages(client: Client, message: Message):
         )
     
         if message:
-            print(f"Сообщение из {source_chat} переслано в {target_chat} с задержкой, вот его текст:{highlighted_text}")
+            print(f"Сообщение из {source_chat} переслано в {target_chat} с задержкой {sleep_time}sec., вот его текст:{highlighted_text}")
 
 
 if __name__ == "__main__":
